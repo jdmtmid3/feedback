@@ -142,16 +142,49 @@ def create_app() -> Flask:
         finally:
             conn.close()
 
-    def log_audit(entity_type: str, entity_id: int, action: str, old_values: str = None, new_values: str = None, user_id: str = None) -> None:
+    def log_audit(entity_type: str, entity_id: int, action: str, old_values: str = None, new_values: str = None, user_id: str = None, store_id: int = None) -> None:
         """Log an audit entry for tracking changes"""
+        if store_id is None:
+            if entity_type == "store":
+                store_id = entity_id
+            else:
+                try:
+                    lookup_conn = get_db_connection()
+                    lookup_cursor = lookup_conn.cursor()
+                    if entity_type == "staff":
+                        lookup_cursor.execute("SELECT store_id FROM staff WHERE id=%s", (entity_id,))
+                    elif entity_type == "questionnaire":
+                        lookup_cursor.execute("SELECT store_id FROM questionnaires WHERE id=%s", (entity_id,))
+                    elif entity_type == "question":
+                        lookup_cursor.execute(
+                            """SELECT qn.store_id FROM questions q
+                               JOIN questionnaires qn ON qn.id=q.questionnaire_id
+                               WHERE q.id=%s""", (entity_id,),
+                        )
+                    else:
+                        lookup_cursor = None
+                    row = lookup_cursor.fetchone() if lookup_cursor else None
+                    if row and row[0] is not None:
+                        store_id = int(row[0])
+                except Exception as scope_exc:
+                    logger.warning("Unable to resolve audit store scope: %s", scope_exc)
+                finally:
+                    if 'lookup_conn' in locals() and lookup_conn.is_connected():
+                        lookup_conn.close()
+                details = f"{old_values or ''} {new_values or ''}"
+                match = re.search(r"Store ID:\s*(\d+)", details, re.IGNORECASE)
+                if store_id is None and match:
+                    store_id = int(match.group(1))
+        if user_id is None and session.get("user_id") is not None:
+            user_id = str(session.get("user_id"))
         with get_db_connection_with_transaction() as conn:
             cursor = conn.cursor()
             cursor.execute(
                 """
-                INSERT INTO audit_logs (entity_type, entity_id, action, old_values, new_values, user_id)
-                VALUES (%s, %s, %s, %s, %s, %s)
+                INSERT INTO audit_logs (entity_type, entity_id, action, old_values, new_values, user_id, store_id)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
                 """,
-                (entity_type, entity_id, action, old_values, new_values, user_id),
+                (entity_type, entity_id, action, old_values, new_values, user_id, store_id),
             )
 
     def prune_audit_logs(days: int = 90) -> int:
@@ -654,7 +687,6 @@ def create_app() -> Flask:
                         )
                     """)
                     conn.commit()
-                
                 # Ensure responses table exists
                 cursor.execute("SHOW TABLES LIKE 'responses'")
                 if not cursor.fetchone():
@@ -730,6 +762,11 @@ def create_app() -> Flask:
                             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                         )
                     """)
+                    conn.commit()
+                cursor.execute("SHOW COLUMNS FROM audit_logs LIKE 'store_id'")
+                if not cursor.fetchone():
+                    cursor.execute("ALTER TABLE audit_logs ADD COLUMN store_id INT NULL AFTER user_id")
+                    cursor.execute("CREATE INDEX idx_audit_store_created ON audit_logs (store_id, created_at)")
                     conn.commit()
 
                 # Create client_conversations table for messaging system
@@ -6279,7 +6316,7 @@ def create_app() -> Flask:
         return redirect(url_for("stores_management"))
 
     @app.route("/admin/history")
-    @role_required('superadmin')
+    @role_required('user', 'admin', 'superadmin')
     def history():
         # Run automatic pruning of old logs (90 days retention)
         try:
@@ -6290,13 +6327,43 @@ def create_app() -> Flask:
         conn = get_db_connection()
         try:
             cursor = conn.cursor(dictionary=True)
-            cursor.execute("""
-                SELECT id, entity_type, entity_id, action, old_values, new_values, user_id, created_at
-                FROM audit_logs
-                ORDER BY created_at DESC
-                LIMIT 100
-            """)
-            logs = cursor.fetchall()
+            role = session.get('role')
+            if role == 'superadmin':
+                cursor.execute("""SELECT id, entity_type, entity_id, action, old_values, new_values,
+                                          user_id, store_id, created_at
+                                   FROM audit_logs ORDER BY created_at DESC LIMIT 100""")
+                logs = cursor.fetchall()
+            else:
+                if role == 'admin':
+                    cursor.execute("SELECT id FROM stores WHERE user_id=%s", (session['user_id'],))
+                    allowed_store_ids = [int(row['id']) for row in cursor.fetchall()]
+                else:
+                    allowed_store_ids = [int(store_id) for store_id in get_assigned_store_ids(session['user_id'])]
+
+                logs = []
+                if allowed_store_ids:
+                    placeholders = ','.join(['%s'] * len(allowed_store_ids))
+                    cursor.execute(
+                        f"""SELECT DISTINCT al.id, al.entity_type, al.entity_id, al.action,
+                                           al.old_values, al.new_values, al.user_id,
+                                           COALESCE(al.store_id,
+                                               CASE WHEN al.entity_type='store' THEN al.entity_id END,
+                                               s.store_id, qn.store_id, qq.store_id) AS scoped_store_id,
+                                           al.created_at
+                            FROM audit_logs al
+                            LEFT JOIN staff s ON al.entity_type='staff' AND s.id=al.entity_id
+                            LEFT JOIN questionnaires qn ON al.entity_type='questionnaire' AND qn.id=al.entity_id
+                            LEFT JOIN (
+                                SELECT q.id, qn2.store_id FROM questions q
+                                JOIN questionnaires qn2 ON qn2.id=q.questionnaire_id
+                            ) qq ON al.entity_type='question' AND qq.id=al.entity_id
+                            WHERE COALESCE(al.store_id,
+                                CASE WHEN al.entity_type='store' THEN al.entity_id END,
+                                s.store_id, qn.store_id, qq.store_id) IN ({placeholders})
+                            ORDER BY al.created_at DESC LIMIT 100""",
+                        tuple(allowed_store_ids),
+                    )
+                    logs = cursor.fetchall()
         finally:
             conn.close()
         

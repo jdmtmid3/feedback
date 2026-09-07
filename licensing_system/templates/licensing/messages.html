@@ -338,6 +338,12 @@
         }
     }
 
+    function clearConversationUnread(conversationId) {
+        const item = document.querySelector(`.conversation-item[data-conversation-id="${conversationId}"]`);
+        if (item) item.querySelector('.unread-badge')?.remove();
+        refreshPortalMessageCount();
+    }
+
     let lastMessageCount = 0;
     let lastLoadedConversationId = null;
 
@@ -375,6 +381,9 @@
         fetch(`/api/conversations/${conversationId}/messages`)
             .then(r => r.json())
             .then(data => {
+                // The endpoint marks client messages as read. Reflect that
+                // immediately in both badges without requiring a page refresh.
+                clearConversationUnread(conversationId);
                 const msgs = data.messages || [];
                 if (msgs.length > 0) {
                     if (!switching && msgs.length === lastMessageCount && container.querySelector('.message')) {

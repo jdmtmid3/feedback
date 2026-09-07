@@ -44,15 +44,15 @@
     <div>
       <h2 class="page-title mb-1">History</h2>
       <p class="page-subtitle mb-0">
-        Track all system operations and changes
+        {% if session.get('role') == 'superadmin' %}Track all system operations and changes{% elif session.get('role') == 'admin' %}Activity from stores covered by your license{% else %}Activity from your assigned store{% endif %}
       </p>
     </div>
     <div class="d-flex gap-2">
-      <form method="POST" action="{{ url_for('clear_history') }}" onsubmit="return confirm('Are you sure you want to clear all history? This cannot be undone.');">
+      {% if session.get('role') == 'superadmin' %}<form method="POST" action="{{ url_for('clear_history') }}" onsubmit="return confirm('Are you sure you want to clear all history? This cannot be undone.');">
         <button class="btn btn-outline-danger">
           <i class="bi bi-trash me-2"></i>Clear History
         </button>
-      </form>
+      </form>{% endif %}
     </div>
   </div>
 
