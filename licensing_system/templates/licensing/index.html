@@ -975,6 +975,19 @@
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
+                    <div class="renewal-summary mb-3">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                            <div><strong>Update License Plan</strong><div class="renewal-meta mt-1">Keep the same license key and update its limits.</div></div>
+                            <i class="bi bi-sliders" style="color: var(--primary-500);"></i>
+                        </div>
+                        <form method="POST" action="{{ url_for('update_license_plan', license_id=license.id) }}" onsubmit="return confirm('Update the limits for this license plan?')">
+                            <div class="renewal-summary-grid">
+                                <div><label class="renewal-meta mb-1" for="planStores{{ license.id }}">Max Stores</label><input id="planStores{{ license.id }}" class="form-control" type="number" name="max_stores" min="0" value="{{ license.max_stores }}" required><div class="renewal-meta mt-1">0 = unlimited</div></div>
+                                <div><label class="renewal-meta mb-1" for="planQuestionnaires{{ license.id }}">Max Questionnaires</label><input id="planQuestionnaires{{ license.id }}" class="form-control" type="number" name="max_questionnaires" min="0" value="{{ license.max_questionnaires }}" required><div class="renewal-meta mt-1">0 = unlimited</div></div>
+                            </div>
+                            <button class="btn btn-primary w-100 mt-3" type="submit"><i class="bi bi-check2-circle"></i> Update License Plan</button>
+                        </form>
+                    </div>
                     {% if pending_renewals %}{% set renewal = pending_renewals[0] %}
                     <div class="renewal-summary">
                         <div class="d-flex justify-content-between align-items-center gap-2 mb-3"><strong>Admin-confirmed request</strong><span class="renewal-status pending">Pending Approval</span></div>
@@ -1003,7 +1016,8 @@
                 <div class="modal-body">
                     {% if license_renewals %}<div class="history-list">
                     {% for renewal in license_renewals %}<article class="history-item">
-                        <div class="history-line"><div><strong>{{ renewal.requested_plan }}</strong><div class="renewal-meta">{{ renewal.requested_days }} days · Requested {{ renewal.created_at.strftime('%b %d, %Y %I:%M %p') if renewal.created_at else '—' }}</div></div><span class="renewal-status {{ 'approved' if renewal.status == 'approved_renewed' else 'pending' if renewal.status == 'pending_superadmin_approval' else renewal.status }}">{{ renewal.status|replace('_',' ')|title }}</span></div>
+                        <div class="history-line"><div><strong>{{ renewal.requested_plan }}</strong><div class="renewal-meta">{% if renewal.requested_days %}{{ renewal.requested_days }} days · {% endif %}Recorded {{ renewal.created_at.strftime('%b %d, %Y %I:%M %p') if renewal.created_at else '—' }}</div></div><span class="renewal-status {{ 'approved' if renewal.status == 'approved_renewed' else 'pending' if renewal.status == 'pending_superadmin_approval' else renewal.status }}">{{ renewal.status|replace('_',' ')|title }}</span></div>
+                        {% if renewal.new_max_stores is not none %}<div class="renewal-summary-grid mt-3"><div><div class="renewal-meta">Max Stores</div><div class="renewal-value">{{ renewal.previous_max_stores if renewal.previous_max_stores else 'Unlimited' }} → {{ renewal.new_max_stores if renewal.new_max_stores else 'Unlimited' }}</div></div><div><div class="renewal-meta">Max Questionnaires</div><div class="renewal-value">{{ renewal.previous_max_questionnaires if renewal.previous_max_questionnaires else 'Unlimited' }} → {{ renewal.new_max_questionnaires if renewal.new_max_questionnaires else 'Unlimited' }}</div></div></div>{% endif %}
                         <div class="renewal-summary-grid mt-3"><div><div class="renewal-meta">Payment</div><div class="renewal-value">{{ renewal.payment_status|title }}</div></div><div><div class="renewal-meta">Reference</div><div class="renewal-value">{{ renewal.payment_reference or 'Not provided' }}</div></div>{% if renewal.approved_expiry_date %}<div><div class="renewal-meta">Previous expiry</div><div class="renewal-value">{{ renewal.previous_expiry_date or '—' }}</div></div><div><div class="renewal-meta">Renewed until</div><div class="renewal-value">{{ renewal.approved_expiry_date }}</div></div>{% endif %}</div>
                         {% if renewal.rejection_reason %}<div class="renewal-reason mt-2"><i class="bi bi-exclamation-circle"></i> {{ renewal.rejection_reason }}</div>{% endif %}
                     </article>{% endfor %}

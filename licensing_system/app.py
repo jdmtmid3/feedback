@@ -187,6 +187,18 @@ def create_app() -> Flask:
                     )
                 """)
 
+                # Plan-limit changes are kept in the same history as renewals.
+                # Add these columns in place for databases created by older releases.
+                for column_name in (
+                    "previous_max_stores", "new_max_stores",
+                    "previous_max_questionnaires", "new_max_questionnaires",
+                ):
+                    cursor.execute(f"SHOW COLUMNS FROM renewal_requests LIKE '{column_name}'")
+                    if not cursor.fetchone():
+                        cursor.execute(
+                            f"ALTER TABLE renewal_requests ADD COLUMN {column_name} INT NULL"
+                        )
+
                 # Create client_conversations table for messaging system
                 cursor.execute("""
                     CREATE TABLE IF NOT EXISTS client_conversations (
@@ -567,6 +579,62 @@ def create_app() -> Flask:
     @login_required
     def renew_license_route(license_id):
         flash("Direct renewal is disabled. The Admin must submit and confirm a renewal request first.", "warning")
+        return redirect(url_for("index"))
+
+    @app.route("/license/<int:license_id>/plan", methods=["POST"])
+    @login_required
+    def update_license_plan(license_id):
+        """Update an existing license's limits and record it in renewal history."""
+        try:
+            max_stores = int(request.form.get("max_stores", "0"))
+            max_questionnaires = int(request.form.get("max_questionnaires", "0"))
+        except (TypeError, ValueError):
+            flash("Store and questionnaire limits must be whole numbers.", "danger")
+            return redirect(url_for("index"))
+
+        if max_stores < 0 or max_questionnaires < 0:
+            flash("License limits cannot be negative.", "danger")
+            return redirect(url_for("index"))
+
+        try:
+            with get_db_connection_with_transaction() as conn:
+                cursor = conn.cursor(dictionary=True)
+                cursor.execute("SELECT * FROM licenses WHERE id=%s FOR UPDATE", (license_id,))
+                license_row = cursor.fetchone()
+                if not license_row:
+                    flash("License not found.", "danger")
+                    return redirect(url_for("index"))
+
+                previous_stores = int(license_row.get("max_stores") or 0)
+                previous_questionnaires = int(license_row.get("max_questionnaires") or 0)
+                if (previous_stores, previous_questionnaires) == (max_stores, max_questionnaires):
+                    flash("No license-plan changes were made.", "info")
+                    return redirect(url_for("index"))
+
+                cursor.execute(
+                    "UPDATE licenses SET max_stores=%s, max_questionnaires=%s WHERE id=%s",
+                    (max_stores, max_questionnaires, license_id),
+                )
+                cursor.execute(
+                    """INSERT INTO renewal_requests
+                       (license_id, license_key, company_name, contact_email,
+                        requested_plan, requested_days, payment_status, status,
+                        admin_confirmed_at, reviewed_at, reviewed_by,
+                        previous_max_stores, new_max_stores,
+                        previous_max_questionnaires, new_max_questionnaires)
+                       VALUES (%s,%s,%s,%s,'License Plan Update',0,'verified','approved_renewed',
+                               NOW(),NOW(),%s,%s,%s,%s,%s)""",
+                    (
+                        license_id, license_row["license_key"], license_row["company_name"],
+                        license_row.get("contact_email") or "unknown", portal_admin_username,
+                        previous_stores, max_stores,
+                        previous_questionnaires, max_questionnaires,
+                    ),
+                )
+            flash("License plan updated successfully. The existing license key remains active.", "success")
+        except Exception as exc:
+            logger.error("Unable to update license plan %s: %s", license_id, exc)
+            flash("Unable to update the license plan.", "danger")
         return redirect(url_for("index"))
 
     @app.route("/renewal/<int:request_id>/approve", methods=["POST"])

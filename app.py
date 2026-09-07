@@ -3264,8 +3264,41 @@ def create_app() -> Flask:
                 "INSERT INTO users (username, email, password_hash, role, max_stores, license_key) VALUES (%s, %s, %s, %s, %s, %s)",
                 (username, email, password_hash, role, max_stores if role == 'admin' else 0, license_key if role == 'admin' else None)
             )
+            new_user_id = cursor.lastrowid
             conn.commit()
             conn.close()
+
+            # Surface every Dev/Superadmin-created account in the licensing
+            # Messages inbox. Portal availability must not block user creation.
+            try:
+                import requests as http_requests
+                config = get_license_config()
+                portal_url = normalize_portal_url(config.get("licensing_portal_url") if config else None)
+                conversation_response = http_requests.post(
+                    f"{portal_url}/api/conversations/create",
+                    json={
+                        "client_identifier": f"created-user:{new_user_id}",
+                        "company_name": username,
+                        "contact_email": email,
+                        "license_key": license_key if role == "admin" else "",
+                    },
+                    headers=licensing_api_headers(), timeout=10,
+                )
+                conversation_id = (conversation_response.json().get("conversation") or {}).get("id")
+                if conversation_response.status_code in (200, 201) and conversation_id:
+                    http_requests.post(
+                        f"{portal_url}/api/conversations/{conversation_id}/send",
+                        json={
+                            "sender_type": "client",
+                            "sender_name": username,
+                            "message": f"New user added: {username} ({email}) · Role: {role.title()}",
+                        },
+                        headers=licensing_api_headers(), timeout=10,
+                    )
+                else:
+                    logger.warning("Could not create licensing conversation for new user %s", new_user_id)
+            except Exception as notification_exc:
+                logger.warning("Could not notify licensing portal about new user %s: %s", new_user_id, notification_exc)
             
             if role == 'admin':
                 flash(f"Client account created and connected to its license ({max_stores or 'Unlimited'} stores).", "success")
