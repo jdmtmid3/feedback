@@ -8088,11 +8088,9 @@ def create_app() -> Flask:
     return app
 
 
+app = create_app()
+
 if __name__ == "__main__":
-    app = create_app()
     # Railway provides the port via the PORT environment variable
     port = int(os.environ.get("PORT", 8000))
     app.run(host="0.0.0.0", port=port, debug=False)
-else:
-    # This is used by gunicorn (web: gunicorn "app:create_app()")
-    app = create_app()
