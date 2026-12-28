@@ -4,7 +4,7 @@
     "app": {
       "root": ".",
       "framework": "flask",
-      "entrypoint": "app.py",
+      "entrypoint": "app:app",
       "bindings": [
         {
           "type": "service",
@@ -17,7 +17,7 @@
     "licensing_system": {
       "root": "licensing_system",
       "framework": "flask",
-      "entrypoint": "app.py",
+      "entrypoint": "app:app",
       "bindings": [
         {
           "type": "service",
