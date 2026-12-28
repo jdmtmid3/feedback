@@ -181,13 +181,13 @@
 </head>
 <body>
     <nav class="top-nav">
-        <a href="/" class="nav-brand">
+        <a href="{{ request.script_root or '/' }}" class="nav-brand">
             <div class="nav-brand-icon"><i class="bi bi-key-fill"></i></div>
             <span>Tugon Licensing</span>
         </a>
         <div class="nav-links">
-            <a href="/">Dashboard</a>
-            <a href="/messages" class="active">Messages</a>
+            <a href="{{ request.script_root }}/">Dashboard</a>
+            <a href="{{ request.script_root }}/messages" class="active">Messages</a>
         </div>
     </nav>
 

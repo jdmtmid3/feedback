@@ -1,0 +1,49 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "app": {
+      "root": ".",
+      "framework": "flask",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "licensing_system",
+          "format": "url",
+          "env": "LICENSING_SYSTEM_URL"
+        }
+      ]
+    },
+    "licensing_system": {
+      "root": "licensing_system",
+      "framework": "flask",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "app",
+          "format": "url",
+          "env": "MAIN_APP_URL"
+        }
+      ]
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/licensing",
+      "destination": {
+        "service": "licensing_system"
+      }
+    },
+    {
+      "source": "/licensing/(.*)",
+      "destination": {
+        "service": "licensing_system"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "app"
+      }
+    }
+  ]
+}

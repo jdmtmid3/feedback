@@ -16,15 +16,42 @@ from contextlib import contextmanager
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+
+class VercelPathPrefixMiddleware:
+    """Strip Vercel's preserved public prefix while keeping Flask URL generation mounted."""
+
+    def __init__(self, app, prefix="/licensing"):
+        self.app = app
+        self.prefix = prefix.rstrip("/")
+
+    def __call__(self, environ, start_response):
+        path_info = environ.get("PATH_INFO", "")
+        if path_info == self.prefix or path_info.startswith(f"{self.prefix}/"):
+            script_name = environ.get("SCRIPT_NAME", "").rstrip("/")
+            if not script_name.endswith(self.prefix):
+                environ["SCRIPT_NAME"] = f"{script_name}{self.prefix}"
+            environ["PATH_INFO"] = path_info[len(self.prefix):] or "/"
+        return self.app(environ, start_response)
+
+
 def create_app() -> Flask:
     app = Flask(__name__, template_folder='templates', static_folder='static')
+    if os.getenv("VERCEL") is not None:
+        app.wsgi_app = VercelPathPrefixMiddleware(app.wsgi_app)
 
     # Configuration
     app.config["SECRET_KEY"] = os.getenv("SECRET_KEY") or secrets.token_hex(32)
     app.config.update(
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
-        SESSION_COOKIE_SECURE=os.getenv("RAILWAY_ENVIRONMENT") is not None,
+        SESSION_COOKIE_NAME=(
+            "licensing_session" if os.getenv("VERCEL") is not None else "session"
+        ),
+        SESSION_COOKIE_PATH="/licensing" if os.getenv("VERCEL") is not None else None,
+        SESSION_COOKIE_SECURE=(
+            os.getenv("RAILWAY_ENVIRONMENT") is not None
+            or os.getenv("VERCEL") is not None
+        ),
     )
 
     # Licensing management credentials come from the hosting environment.
@@ -78,13 +105,13 @@ def create_app() -> Flask:
                     port=parsed.port,
                     user=parsed.username,
                     password=parsed.password,
-                    database=parsed.path[1:],
+                    database=os.getenv("LICENSING_DB_NAME") or parsed.path.lstrip("/"),
                     connection_timeout=10
                 )
             else:
                 host = os.getenv("DB_HOST", "localhost")
                 port = int(os.getenv("DB_PORT", 3306))
-                db_name = os.getenv("DB_NAME", "licensing_db")
+                db_name = os.getenv("LICENSING_DB_NAME") or os.getenv("DB_NAME", "licensing_db")
                 logger.info(f"Connecting to DB: {host}:{port}/{db_name}")
                 return mysql.connector.connect(
                     host=host,
@@ -114,6 +141,15 @@ def create_app() -> Flask:
         finally:
             conn.close()
     
+    def get_main_app_url(fallback=None):
+        """Return the Vercel service binding or the configured local URL."""
+        bound_url = os.getenv("MAIN_APP_URL")
+        if bound_url:
+            return bound_url.rstrip("/")
+        if os.getenv("VERCEL") is not None:
+            raise RuntimeError("The MAIN_APP_URL Vercel service binding is missing")
+        return (fallback or os.getenv("MAIN_SYSTEM_URL") or "http://localhost:8000").rstrip("/")
+
     # Initialize database schema
     def init_schema():
         retries = 3
@@ -275,11 +311,11 @@ def create_app() -> Flask:
     def fetch_users_from_main_app():
         """Fetch users from the main application API"""
         import requests
-        main_app_url = os.getenv("MAIN_APP_URL", "http://localhost:8000")
         api_key = os.getenv("LICENSING_API_KEY")
         if not api_key:
             logger.error("LICENSING_API_KEY is not configured")
             return []
+        main_app_url = get_main_app_url()
         
         try:
             response = requests.get(
@@ -1024,7 +1060,11 @@ def create_app() -> Flask:
             if sender_type == 'admin':
                 try:
                     # Get main feedback system URL from database config or environment
-                    main_system_url = get_system_config('main_system_url') or os.getenv("MAIN_SYSTEM_URL")
+                    main_system_url = os.getenv("MAIN_APP_URL")
+                    if main_system_url:
+                        main_system_url = main_system_url.rstrip("/")
+                    else:
+                        main_system_url = get_main_app_url(get_system_config('main_system_url'))
                     if not main_system_url:
                         logger.warning("MAIN_SYSTEM_URL not configured, skipping sync to main system")
                     else:
@@ -1135,9 +1175,16 @@ def create_app() -> Flask:
     def api_config_main_system_url():
         """API endpoint to get or set main system URL configuration"""
         if request.method == "GET":
-            main_system_url = get_system_config('main_system_url')
+            if os.getenv("MAIN_APP_URL"):
+                main_system_url = os.getenv("MAIN_APP_URL").rstrip("/")
+            else:
+                main_system_url = get_main_app_url(get_system_config('main_system_url'))
             return jsonify({"main_system_url": main_system_url})
         else:
+            if os.getenv("VERCEL") is not None and os.getenv("MAIN_APP_URL"):
+                return jsonify({
+                    "error": "The main app URL is managed by the Vercel service binding."
+                }), 409
             data = request.get_json() or {}
             main_system_url = data.get("main_system_url", "").strip()
             conn = get_db_connection()

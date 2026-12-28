@@ -133,8 +133,8 @@
               id="licensing_portal_url"
               name="licensing_portal_url"
               autocomplete="url"
-              placeholder="https://feedbacklicensing-production-c938.up.railway.app/"
-              value="{{ config.licensing_portal_url if config else 'https://feedbacklicensing-production-c938.up.railway.app/' }}"
+              placeholder="http://127.0.0.1:8081 or https://your-domain/licensing"
+              value="{{ licensing_portal_url }}"
             />
 
           </div>
@@ -228,7 +228,7 @@
                 Visit the
 
                 <a
-                  href="{{ config.licensing_portal_url }}"
+                  href="{{ licensing_portal_url }}"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="text-decoration-none text-success fw-semibold"

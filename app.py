@@ -34,6 +34,7 @@ DEFAULT_PORTAL_URL = os.getenv(
     "LICENSING_PORTAL_URL",
     "https://feedbacklicensing-production-c938.up.railway.app",
 ).rstrip("/")
+LICENSING_PUBLIC_PATH = "/licensing"
 LEGACY_PORTAL_URLS = {
     "https://feedbacklicensing-production.up.railway.app",
     "https://feedbacklicensing-production.up.railway.app/",
@@ -58,7 +59,12 @@ def create_app() -> Flask:
     app.config.update(
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
-        SESSION_COOKIE_SECURE=os.getenv("RAILWAY_ENVIRONMENT") is not None,
+        SESSION_COOKIE_NAME="tugon_session" if os.getenv("VERCEL") is not None else "session",
+        SESSION_COOKIE_PATH="/",
+        SESSION_COOKIE_SECURE=(
+            os.getenv("RAILWAY_ENVIRONMENT") is not None
+            or os.getenv("VERCEL") is not None
+        ),
     )
 
     # Database configuration handling
@@ -119,10 +125,23 @@ def create_app() -> Flask:
             raise
 
     def normalize_portal_url(value: Optional[str]) -> str:
+        service_url = os.getenv("LICENSING_SYSTEM_URL")
+        if service_url:
+            return service_url.rstrip("/")
+        if os.getenv("VERCEL") is not None:
+            raise RuntimeError("The LICENSING_SYSTEM_URL Vercel service binding is missing")
+        return normalize_configured_portal_url(value)
+
+    def normalize_configured_portal_url(value: Optional[str]) -> str:
         candidate = (value or "").strip()
         if not candidate or candidate in LEGACY_PORTAL_URLS:
             candidate = DEFAULT_PORTAL_URL
         return candidate.rstrip("/")
+
+    def licensing_portal_public_url(value: Optional[str] = None) -> str:
+        if os.getenv("VERCEL") is not None:
+            return f"{request.host_url.rstrip('/')}{LICENSING_PUBLIC_PATH}"
+        return normalize_configured_portal_url(value)
 
     def licensing_api_headers() -> Dict[str, str]:
         return {"X-Licensing-API-Key": os.getenv("LICENSING_API_KEY", "")}
@@ -3234,7 +3253,9 @@ def create_app() -> Flask:
             cursor.execute("SELECT * FROM users ORDER BY created_at DESC")
             users = cursor.fetchall()
             config = get_license_config()
-            portal_url = normalize_portal_url(config.get("licensing_portal_url") if config else None)
+            portal_url = licensing_portal_public_url(
+                config.get("licensing_portal_url") if config else None
+            )
             return render_template("admin/users.html", users=users, licensing_portal_url=portal_url)
         finally:
             conn.close()
@@ -4065,7 +4086,15 @@ def create_app() -> Flask:
                     logger.error(f"Error fetching license status: {e}")
                     license_error = "Unable to reach licensing portal. Please try again later."
             
-            return render_template("admin/license_config.html", config=config, license_status=license_status, license_error=license_error)
+            return render_template(
+                "admin/license_config.html",
+                config=config,
+                licensing_portal_url=licensing_portal_public_url(
+                    config.get("licensing_portal_url") if config else None
+                ),
+                license_status=license_status,
+                license_error=license_error,
+            )
         finally:
             conn.close()
 
@@ -4075,7 +4104,9 @@ def create_app() -> Flask:
         """Save license configuration"""
         license_key = request.form.get("license_key", "").strip()
         api_key = request.form.get("api_key", "").strip()
-        licensing_portal_url = normalize_portal_url(request.form.get("licensing_portal_url"))
+        licensing_portal_url = normalize_configured_portal_url(
+            request.form.get("licensing_portal_url")
+        )
         
         if not license_key or not api_key:
             flash("License key and API key are required.", "danger")
