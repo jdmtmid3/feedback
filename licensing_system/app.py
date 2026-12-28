@@ -8,6 +8,7 @@ import mysql.connector
 from mysql.connector import MySQLConnection, Error
 from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, session
 from datetime import datetime, date
+from typing import Optional
 import secrets
 import bcrypt
 from functools import wraps
@@ -34,8 +35,9 @@ class VercelPathPrefixMiddleware:
         return self.app(environ, start_response)
 
 
-def create_app() -> Flask:
-    app = Flask(__name__, template_folder='templates', static_folder='static')
+def create_app(app: Optional[Flask] = None) -> Flask:
+    if app is None:
+        app = Flask(__name__, template_folder='templates', static_folder='static')
     if os.getenv("VERCEL") is not None:
         app.wsgi_app = VercelPathPrefixMiddleware(app.wsgi_app)
 
@@ -1254,8 +1256,9 @@ def create_app() -> Flask:
     return app
 
 # Module-level app instance for gunicorn compatibility
+app = Flask(__name__, template_folder='templates', static_folder='static')
 try:
-    app = create_app()
+    create_app(app)
     logger.info("Licensing app created successfully")
 except Exception as e:
     logger.error(f"FATAL: Failed to create app: {e}")

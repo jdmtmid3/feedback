@@ -41,8 +41,9 @@ LEGACY_PORTAL_URLS = {
 }
 
 
-def create_app() -> Flask:
-    app = Flask(__name__)
+def create_app(app: Optional[Flask] = None) -> Flask:
+    if app is None:
+        app = Flask(__name__)
 
     # --- LOGGING SEUP ---
     logging.basicConfig(
@@ -8088,7 +8089,8 @@ def create_app() -> Flask:
     return app
 
 
-app = create_app()
+app = Flask(__name__)
+create_app(app)
 
 if __name__ == "__main__":
     # Railway provides the port via the PORT environment variable
