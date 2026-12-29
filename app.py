@@ -585,22 +585,7 @@ def create_app(app: Optional[Flask] = None) -> Flask:
                     )
                 """)
 
-                # 3. Staff Commendations Table
-                cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS staff_commendations (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        response_id INT NOT NULL,
-                        staff_id INT NOT NULL,
-                        rating INT DEFAULT 5,
-                        commendation_type ENUM('excellent_service', 'friendly_attitude', 'professional', 'helpful', 'knowledgeable') DEFAULT 'excellent_service',
-                        comment TEXT,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        FOREIGN KEY (response_id) REFERENCES responses(id) ON DELETE CASCADE,
-                        FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE CASCADE
-                    )
-                """)
-
-                # 4. Questionnaires Table
+                # 3. Questionnaires Table
                 cursor.execute("""
                     CREATE TABLE IF NOT EXISTS questionnaires (
                         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -615,7 +600,7 @@ def create_app(app: Optional[Flask] = None) -> Flask:
                     )
                 """)
 
-                # 3. Questions Table
+                # 4. Questions Table
                 cursor.execute("""
                     CREATE TABLE IF NOT EXISTS questions (
                         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -634,7 +619,7 @@ def create_app(app: Optional[Flask] = None) -> Flask:
                     )
                 """)
 
-                # 4. Question Options Table
+                # 5. Question Options Table
                 cursor.execute("""
                     CREATE TABLE IF NOT EXISTS question_options (
                         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -643,7 +628,7 @@ def create_app(app: Optional[Flask] = None) -> Flask:
                     )
                 """)
 
-                # 5. Responses Table
+                # 6. Responses Table
                 cursor.execute("""
                     CREATE TABLE IF NOT EXISTS responses (
                         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -653,6 +638,21 @@ def create_app(app: Optional[Flask] = None) -> Flask:
                         receipt_number VARCHAR(100),
                         submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                         status ENUM('unresolved', 'resolved') DEFAULT 'unresolved'
+                    )
+                """)
+
+                # Create after responses and staff because both are referenced.
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS staff_commendations (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        response_id INT NOT NULL,
+                        staff_id INT NOT NULL,
+                        rating INT DEFAULT 5,
+                        commendation_type ENUM('excellent_service', 'friendly_attitude', 'professional', 'helpful', 'knowledgeable') DEFAULT 'excellent_service',
+                        comment TEXT,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        FOREIGN KEY (response_id) REFERENCES responses(id) ON DELETE CASCADE,
+                        FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE CASCADE
                     )
                 """)
 
@@ -1244,6 +1244,7 @@ def create_app(app: Optional[Flask] = None) -> Flask:
                     time.sleep(5)
                 else:
                     logger.critical("Could not initialize database schema after multiple attempts.")
+                    raise
 
     # Always initialize schema on startup
     try:
