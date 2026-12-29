@@ -58,6 +58,12 @@ A comprehensive web-based platform for businesses to collect, manage, and analyz
    BOOTSTRAP_ADMIN_PASSWORD=<only-for-a-new-database>
    ```
 
+   On Vercel, set `SECRET_KEY` as a stable Production environment variable in the
+   `feedback` project. Both Flask services use it to sign session cookies; a
+   missing key can cause users to be sent back to login across serverless
+   instances. Redeploy after setting it; existing sessions must sign in once
+   again.
+
    For the licensing portal, set these additional variables:
 
    ```env

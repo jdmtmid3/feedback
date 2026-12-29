@@ -56,7 +56,10 @@ def create_app(app: Optional[Flask] = None) -> Flask:
     logger.info(f"AVAILABLE ENV VARS: {list(os.environ.keys())}")
 
     # --- ENVIRONMENT CONFIG ---
-    app.config["SECRET_KEY"] = os.getenv("SECRET_KEY") or secrets.token_hex(32)
+    secret_key = os.getenv("SECRET_KEY")
+    if not secret_key and os.getenv("VERCEL") is not None:
+        raise RuntimeError("SECRET_KEY must be configured in Vercel for persistent sessions.")
+    app.config["SECRET_KEY"] = secret_key or secrets.token_hex(32)
     app.config.update(
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",

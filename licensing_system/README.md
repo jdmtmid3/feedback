@@ -39,6 +39,8 @@ PORTAL_ADMIN_PASSWORD=<a-long-unique-password>
 ```
 
 The application intentionally has no built-in administrator password.
+On Vercel, also configure a stable Production `SECRET_KEY` in the shared
+project environment so session cookies remain valid across serverless instances.
 
 ## Deployment
 
