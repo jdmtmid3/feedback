@@ -49,7 +49,7 @@ Main app: gunicorn app:app
 Licensing portal: gunicorn licensing_app:app
 ```
 
-Each service needs its own public URL and access to an online MySQL database. Set `LICENSING_PORTAL_URL` in the main app to the public URL of the licensing service. Set `MAIN_APP_URL` and the same `LICENSING_API_KEY` in both services when user synchronization is enabled.
+Each service needs its own public URL and access to an online MySQL database. Set `LICENSING_PORTAL_URL` in the main app to the public URL of the licensing service. For separate hosts, set `MAIN_APP_URL` to the main app's public URL and use the same `LICENSING_API_KEY` in both services. On Vercel, the licensing service uses the current deployment host for main-app requests; only the main app's binding to the licensing service is configured because Vercel rejects circular service bindings.
 
 ## API Endpoints
 

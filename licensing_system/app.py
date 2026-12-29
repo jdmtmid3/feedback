@@ -144,13 +144,15 @@ def create_app(app: Optional[Flask] = None) -> Flask:
             conn.close()
     
     def get_main_app_url(fallback=None):
-        """Return the Vercel service binding or the configured local URL."""
-        bound_url = os.getenv("MAIN_APP_URL")
-        if bound_url:
-            return bound_url.rstrip("/")
+        """Return the current Vercel host or the configured local URL."""
         if os.getenv("VERCEL") is not None:
-            raise RuntimeError("The MAIN_APP_URL Vercel service binding is missing")
-        return (fallback or os.getenv("MAIN_SYSTEM_URL") or "http://localhost:8000").rstrip("/")
+            return request.host_url.rstrip("/")
+        return (
+            os.getenv("MAIN_APP_URL")
+            or fallback
+            or os.getenv("MAIN_SYSTEM_URL")
+            or "http://localhost:8000"
+        ).rstrip("/")
 
     # Initialize database schema
     def init_schema():
@@ -1061,10 +1063,8 @@ def create_app(app: Optional[Flask] = None) -> Flask:
             # If admin message, sync to main feedback system
             if sender_type == 'admin':
                 try:
-                    # Get main feedback system URL from database config or environment
-                    main_system_url = os.getenv("MAIN_APP_URL")
-                    if main_system_url:
-                        main_system_url = main_system_url.rstrip("/")
+                    if os.getenv("VERCEL") is not None or os.getenv("MAIN_APP_URL"):
+                        main_system_url = get_main_app_url()
                     else:
                         main_system_url = get_main_app_url(get_system_config('main_system_url'))
                     if not main_system_url:
@@ -1177,15 +1177,15 @@ def create_app(app: Optional[Flask] = None) -> Flask:
     def api_config_main_system_url():
         """API endpoint to get or set main system URL configuration"""
         if request.method == "GET":
-            if os.getenv("MAIN_APP_URL"):
-                main_system_url = os.getenv("MAIN_APP_URL").rstrip("/")
+            if os.getenv("VERCEL") is not None or os.getenv("MAIN_APP_URL"):
+                main_system_url = get_main_app_url()
             else:
                 main_system_url = get_main_app_url(get_system_config('main_system_url'))
             return jsonify({"main_system_url": main_system_url})
         else:
-            if os.getenv("VERCEL") is not None and os.getenv("MAIN_APP_URL"):
+            if os.getenv("VERCEL") is not None:
                 return jsonify({
-                    "error": "The main app URL is managed by the Vercel service binding."
+                    "error": "The main app URL is determined by the current Vercel deployment host."
                 }), 409
             data = request.get_json() or {}
             main_system_url = data.get("main_system_url", "").strip()

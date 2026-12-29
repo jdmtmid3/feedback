@@ -17,15 +17,7 @@
     "licensing_system": {
       "root": "licensing_system",
       "framework": "flask",
-      "entrypoint": "app:app",
-      "bindings": [
-        {
-          "type": "service",
-          "service": "app",
-          "format": "url",
-          "env": "MAIN_APP_URL"
-        }
-      ]
+      "entrypoint": "app:app"
     }
   },
   "rewrites": [
