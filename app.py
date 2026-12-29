@@ -596,7 +596,8 @@ def create_app(app: Optional[Flask] = None) -> Flask:
                         template_id INT NULL,
                         version INT DEFAULT 1,
                         logo_url VARCHAR(500),
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
                     )
                 """)
 
@@ -1046,6 +1047,16 @@ def create_app(app: Optional[Flask] = None) -> Flask:
                 if not cursor.fetchone():
                     logger.info("Adding license scope to questionnaires...")
                     cursor.execute("ALTER TABLE questionnaires ADD COLUMN license_key VARCHAR(255) NULL AFTER owner_user_id")
+                    conn.commit()
+
+                cursor.execute("SHOW COLUMNS FROM questionnaires LIKE 'updated_at'")
+                if not cursor.fetchone():
+                    logger.info("Adding update timestamp to questionnaires...")
+                    cursor.execute(
+                        """ALTER TABLE questionnaires
+                           ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                           ON UPDATE CURRENT_TIMESTAMP AFTER created_at"""
+                    )
                     conn.commit()
 
                 cursor.execute("""
