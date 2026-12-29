@@ -1256,17 +1256,14 @@ def create_app(app: Optional[Flask] = None) -> Flask:
     # --- ERROR HANDLERS ---
     @app.errorhandler(Exception)
     def handle_exception(e):
-        """Global error handler to show tracebacks for ANY crash in Railway"""
+        """Log unexpected errors without exposing internals to users."""
         error_details = traceback.format_exc()
         logger.error(f"Global Crash: {e}\n{error_details}")
         
         return f"""
         <div style="font-family: sans-serif; padding: 20px; color: #721c24; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 8px;">
-            <h2 style="margin-top: 0;">Oops! Something crashed.</h2>
-            <p><b>Error:</b> {e}</p>
-            <hr>
-            <p><b>Traceback for Debugging:</b></p>
-            <pre style="background: #fff; padding: 15px; border-radius: 4px; overflow: auto; font-size: 13px;">{error_details}</pre>
+            <h2 style="margin-top: 0;">Oops! Something went wrong.</h2>
+            <p>Please try again later. If the problem continues, contact support.</p>
         </div>
         """, 500
 
