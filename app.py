@@ -839,6 +839,7 @@ def create_app(app: Optional[Flask] = None) -> Flask:
                     conn.commit()
                 
                 # Create users table
+                users_table_created = False
                 cursor.execute("SHOW TABLES LIKE 'users'")
                 if not cursor.fetchone():
                     logger.info("Creating users table...")
@@ -855,6 +856,7 @@ def create_app(app: Optional[Flask] = None) -> Flask:
                         )
                     """)
                     conn.commit()
+                    users_table_created = True
                     
                     # Create license_config table
                     cursor.execute("SHOW TABLES LIKE 'license_config'")
@@ -871,21 +873,25 @@ def create_app(app: Optional[Flask] = None) -> Flask:
                             )
                         """)
                         conn.commit()
-                    
-                    # Optional one-time bootstrap. Never ship a default password.
-                    bootstrap_username = os.getenv("BOOTSTRAP_ADMIN_USERNAME")
-                    bootstrap_email = os.getenv("BOOTSTRAP_ADMIN_EMAIL")
-                    bootstrap_password = os.getenv("BOOTSTRAP_ADMIN_PASSWORD")
-                    if bootstrap_username and bootstrap_email and bootstrap_password:
+
+                # Bootstrap only while the users table is empty. This also
+                # handles databases where the schema was initialized earlier.
+                bootstrap_username = os.getenv("BOOTSTRAP_ADMIN_USERNAME")
+                bootstrap_email = os.getenv("BOOTSTRAP_ADMIN_EMAIL")
+                bootstrap_password = os.getenv("BOOTSTRAP_ADMIN_PASSWORD")
+                if bootstrap_username and bootstrap_email and bootstrap_password:
+                    cursor.execute("SELECT 1 FROM users LIMIT 1")
+                    if not cursor.fetchone():
                         password_hash = bcrypt.hashpw(bootstrap_password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
                         cursor.execute(
-                            "INSERT INTO users (username, email, password_hash, role) VALUES (%s, %s, %s, %s)",
+                            "INSERT IGNORE INTO users (username, email, password_hash, role) VALUES (%s, %s, %s, %s)",
                             (bootstrap_username, bootstrap_email, password_hash, "superadmin")
                         )
                         conn.commit()
-                        logger.info("Created bootstrap superadmin user from environment")
-                    else:
-                        logger.warning("Users table created without a bootstrap admin; configure BOOTSTRAP_ADMIN_* variables if this is a new installation")
+                        if cursor.rowcount:
+                            logger.info("Created bootstrap superadmin user from environment")
+                elif users_table_created:
+                    logger.warning("Users table created without a bootstrap admin; configure BOOTSTRAP_ADMIN_* variables if this is a new installation")
                 
                 # ----------------------------------------------------------------
                 # Role hierarchy migration (legacy -> new):
